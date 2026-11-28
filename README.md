@@ -40,10 +40,12 @@ Changed bitmap load into ReadBmpInfo(), ReadBmp()
 <img width="400" alt="Screenshot 2026-11-25 at 6 07 20 PM" src="https://github.com/user-attachments/assets/3e6e1453-b9ef-4d66-b2db-dec0563d0e8c" />
 
 ## DoubleBuffer
-Clone of PinnedMem project to implement CoddyKit's code. 
-Changed bitmap load into ReadBmpInfo(), ReadBmp()
-> ./doublebuf snail.bmp
-<img width="371" height="660" alt="Screenshot 2026-11-28 at 11 10 40 AM" src="https://github.com/user-attachments/assets/175617d4-3a1e-4a8e-867c-8a24283422b6" />
+Clone of PinnedMem project to implement CoddyKit's code. \
+Changed bitmap load into ReadBmpInfo(), ReadBmp() \
+> ./doublebuf large_sky.bmp 1920x1280 (7.3MB) \
+<img width="461" height="752" alt="Screenshot 2026-11-28 at 5 27 04 PM" src="https://github.com/user-attachments/assets/4225bdb5-6c36-4d97-a1c1-ff4e49f1208d" />
+
+
 
 
 ## Parallel BPN by geromidg
