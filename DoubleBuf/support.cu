@@ -13,9 +13,9 @@ void generateRGBImage(unsigned char *rgb)   // [in] rgb data
     printf("\n\ngenerateRGBImage() \n");
 
     int i = 0;
-    for (int r=0; r< 25; r++) {
-        for (int g=0; g< 25; g++) {
-            for (int b=0; b< 25; b++) {
+    for (int r=0; r< 256; r++) {
+        for (int g=0; g< 256; g++) {
+            for (int b=0; b< 256; b++) {
                 //printf("[r:%d g:%d b:%d] ", r, g, b);
                 rgb[i++] = r;
                 rgb[i++] = g;
@@ -75,7 +75,7 @@ void readBinaryFile(unsigned char *buffer,  // [in] empty allocated array
                     int size,               // [in] array size in bytes
                     char* file_name)        // [in] filename and path
 {
-    printf("\n\nreadBinaryFile() %s\n", file_name);
+    printf("readBinaryFile() %s\n", file_name);
 
     FILE *file = fopen(file_name, "rb");
     if (file == NULL) {
@@ -108,9 +108,10 @@ void readBinaryFile(unsigned char *buffer,  // [in] empty allocated array
 void readBmpInfo(int *width,            // [out] image width in pixels
                 int *height,            // [out] image height in pixels
                 int *rowSize,           // [out] image row byte count
+                int *dataOffset,
                 char* file_name)        // [in] filename and path
 {
-    printf("\n\nreadBmpInfo() %s\n", file_name);
+    printf("readBmpInfo() %s\n", file_name);
     
     FILE* f = fopen(file_name, "rb");
     if (!f) {
@@ -133,6 +134,7 @@ void readBmpInfo(int *width,            // [out] image width in pixels
     }
 
     // Extract image dimensions and data offset from header
+    *dataOffset         = *(uint32_t*)&header[10];
     *width              = *(int32_t*)&header[18];
     *height             = *(int32_t*)&header[22];
     uint16_t bpp        = *(uint16_t*)&header[28];
@@ -152,56 +154,79 @@ void readBmpInfo(int *width,            // [out] image width in pixels
 /*
  * Read a bitmap file
  */
-void readBmp(unsigned char *image,      // [out] image 
-            int imageSize,              // [in] expected image
-            char* file_name)            // [in] filename and path
+int readBmp(unsigned char *image,      // [out] image 
+                int imageSize,              // [in] expected image
+                int dataOffset,
+                char* file_name)            // [in] filename and path
 {
-    printf("\n\nreadBmp() %s\n", file_name);
+    printf("readBmp() %s\n", file_name);
 
     FILE* f = fopen(file_name, "rb");
     if (!f) {
         printf("Error: Could not open file %s\n", file_name);
-        return;
-    }
-
-    unsigned char header[54];
-    if (fread(header, sizeof(unsigned char), 54, f) != 54) {
-        printf("Error: Invalid BMP header\n");
-        fclose(f);
-        return;
-    }
-
-    // Verify 'BM' signature
-    if (header[0] != 'B' || header[1] != 'M') {
-        printf("Error: Not a valid BMP file\n");
-        fclose(f);
-        return;
-    }
-
-    // Extract image dimensions and data offset from header
-    uint32_t dataOffset = *(uint32_t*)&header[10];
-    int width           = *(int32_t*)&header[18];
-    int height          = *(int32_t*)&header[22];
-    uint16_t bpp        = *(uint16_t*)&header[28];
-
-    if (bpp != 24) {
-        printf("Error: Only 24-bit uncompressed BMPs are supported\n");
-        fclose(f);
-        return;
-    }
-
-    // BMP rows are padded to the nearest 4-byte boundary
-    int rowSize = ((width * 3 + 3) / 4) * 4;
-    size_t dataSize = rowSize * abs(height);
-
-    if(imageSize != (int) dataSize) {
-        printf("Invalid imageSize: %d dataSize: %d \n", imageSize, dataSize);
-        return;
+        return 0;
     }
 
     fseek(f, dataOffset, SEEK_SET);
-    fread(image, sizeof(unsigned char), dataSize, f);
+    int bytes_read = fread(image, sizeof(unsigned char), imageSize, f);
     fclose(f);
+    return bytes_read;
+}
+
+void writeBmpData(  char* file_name,        // [in] destination file name path
+                    unsigned char* data,    // [in] image pixels
+                    int dataSize)
+{
+    printf("writeBmpData() %s\n", file_name);
+
+    FILE* fp = fopen(file_name, "ab");
+    if (!fp) {
+        perror("Failed to open file");
+        return;
+    }
+    int bytes_wrote = fwrite(data, 1, dataSize, fp);
+    printf("bytes_wrote: %d \n", bytes_wrote);
+    fclose(fp);
+}
+
+void writeBmpInfo(  char* file_name,        // [in] destination file name path
+                    int width,              // [in] image width
+                    int height,             // [in] image height
+                    int rowStride) {        // [in] row size in bytes
+    printf("writeBmpInfo() %s\n", file_name);
+
+    int padding = rowStride - (width * 3);
+    uint32_t dataSize = rowStride * height;
+
+    BMPFileHeader fileHeader = {0};
+    //fileHeader.bfType = 0x4D42;
+    fileHeader.bfSize = sizeof(BMPFileHeader) + sizeof(BMPInfoHeader) + dataSize+2;
+    fileHeader.bfOffBits = sizeof(BMPFileHeader) + sizeof(BMPInfoHeader) + 2;
+
+    BMPInfoHeader infoHeader = {0};
+    infoHeader.biSize = sizeof(BMPInfoHeader);
+    infoHeader.biWidth = width;
+    infoHeader.biHeight = height; // Negative height writes top-to-bottom
+    infoHeader.biPlanes = 1;
+    infoHeader.biBitCount = 24;
+    infoHeader.biCompression = 0;
+    infoHeader.biSizeImage = dataSize;
+    infoHeader.biXPelsPerMeter = 2835;
+    infoHeader.biYPelsPerMeter = 2835;
+    infoHeader.biClrUsed - 0;
+    infoHeader.biClrImportant = 0;
+
+    FILE* fp = fopen(file_name, "ab");
+    if (!fp) {
+        perror("Failed to open file");
+        return;
+    }
+    unsigned char BM[2] = {'B', 'M'};
+    fwrite(BM, 2, 1, fp);
+    fwrite(&fileHeader, sizeof(fileHeader), 1, fp);
+    fwrite(&infoHeader, sizeof(infoHeader), 1, fp);
+    fclose(fp);
+    printf("image written \n");
 }
 
 /*
