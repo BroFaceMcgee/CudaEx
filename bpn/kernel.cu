@@ -130,7 +130,7 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 			double r = absol((double)output[i] - (double)expected[i]) / 255.0;			
 			double g = absol((double)output[i+1] - (double)expected[i+1]) / 255.0;			
 			double b = absol((double)output[i+2] - (double)expected[i+2]) / 255.0;			
-			printf("i: %d g: %.2f b: %.2f\n", i, r, g, b);
+			printf("Percent error at i: %d r: %.2f g: %.2f b: %.2f\n", i, r, g, b);
 			printf("r out: %hhu expected: %hhu \n", output[i], expected[i]);
 			printf("g out: %hhu expected: %hhu \n", output[i+1], expected[i+1]);
 			printf("b out: %hhu expected: %hhu \n", output[i+2], expected[i+2]);
@@ -255,11 +255,11 @@ float absol(double value)
 
 float Lin_func(double out)
 {
-	if (out > .9)												// upper bound. clip
-		return .9;
+	if (out > 1)												// upper bound. clip
+		return 1;
 
-	else if (out < .1)											// lower bound. clip
-		return .1;
+	else if (out < 0)											// lower bound. clip
+		return 0;
 	
 	else
 		return out;												// linear function

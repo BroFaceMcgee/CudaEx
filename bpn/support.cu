@@ -12,9 +12,9 @@ void generateRGBData(unsigned char *rgb)   // [in] rgb data
         for (int g=0; g< 10; g++) {
             for (int b=0; b< 10; b++) {
                 //printf("[r:%d g:%d b:%d] ", r, g, b);
-                rgb[i++] = r;
-                rgb[i++] = g;
-                rgb[i++] = b;
+                rgb[i++] = r*25;
+                rgb[i++] = g*25;
+                rgb[i++] = b*25;
             }
            // printf("\n\n g:%d \n", g);
         }
