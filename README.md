@@ -61,7 +61,9 @@ Training generally took 4+ hours.
 
 ## BPN 
 Reviving BPN-main code in attempt to use CUDA GPU. \
-Not yet functional.
+Test/debug in progress for training. \
+<img width="352" height="369" alt="Screenshot 2026-11-29 at 6 41 58 PM" src="https://github.com/user-attachments/assets/509058a2-0ac2-4af6-9e5c-b199aacda0f0" />
+
 
 # Reference
 1. Stephen Smith's Blog, Playing with CUDA on My NVIDIA Jetson Nano, June 20, 2020
