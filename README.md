@@ -52,6 +52,7 @@ Improved accuracy with less nodes ? \
 
 ## BPN_xor
 xor example code exercise. \
+> ./bpn 
 <img width="348" height="101" alt="Screenshot 2026-11-29 at 5 11 21 PM" src="https://github.com/user-attachments/assets/531c2e46-8cad-4311-8f3e-72e6d65b46c1" />
 
 ## BPN-main 
@@ -61,8 +62,12 @@ Training generally took 4+ hours.
 
 ## BPN 
 Reviving BPN-main code in attempt to use CUDA GPU. \
+Faulty - only produces 0. \
 Test/debug in progress for training. \
-<img width="352" height="369" alt="Screenshot 2026-11-29 at 6 41 58 PM" src="https://github.com/user-attachments/assets/509058a2-0ac2-4af6-9e5c-b199aacda0f0" />
+> ./bpn 
+<img width="385" height="905" alt="Screenshot 2026-11-29 at 7 52 05 PM" src="https://github.com/user-attachments/assets/f5c9944c-87c9-47e1-91fa-6989c952b9c9" />
+
+
 
 
 # Reference
