@@ -5,7 +5,7 @@
 
 void generateRGBData(unsigned char *rgb)   // [in] rgb data
 {
-    printf("\n\ngenerateRGBImage() \n");
+    printf("generateRGBImage() \n");
 
     int i = 0;
     for (int r=0; r< 10; r++) {

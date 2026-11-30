@@ -95,7 +95,11 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 	float *input_errors = (float*)malloc(NUM_NEURONS*sizeof(float));
 	float *output_errors = (float*)malloc(NUM_NEURONS*sizeof(float));
 
+	srand((unsigned int)time(NULL));
 	int i = 0;
+	int min = 1, max = 100;
+    int ranged_num = (rand() % (max - min + 1)) + min;
+
 	for(i=0; i<NUM_TRAIN_DATA_POINTS; i++) {
 		forwardPropagation(input,
 							input_layer_weights,
@@ -119,6 +123,18 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 					output_layer_weights,
 					input_errors,
 					output_errors);
+		
+		if(i%200==ranged_num){
+			ranged_num = (rand() % (max - min + 1)) + min;
+
+			double r = absol((double)output[i] - (double)expected[i]) / 255.0;			
+			double g = absol((double)output[i+1] - (double)expected[i+1]) / 255.0;			
+			double b = absol((double)output[i+2] - (double)expected[i+2]) / 255.0;			
+			printf("i: %d g: %.2f b: %.2f\n", i, r, g, b);
+			printf("r out: %hhu expected: %hhu \n", output[i], expected[i]);
+			printf("g out: %hhu expected: %hhu \n", output[i+1], expected[i+1]);
+			printf("b out: %hhu expected: %hhu \n", output[i+2], expected[i+2]);
+		}
 	}
 
 	free(output);

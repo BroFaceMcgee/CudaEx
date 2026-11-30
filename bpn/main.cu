@@ -71,7 +71,7 @@ int main (int argc, char *argv[])
     //int width, height, rowSize, dataSize;
 
     // Launch kernel using standard sgemm interface ---------------------------
-    printf("train..."); fflush(stdout);
+    printf("train...\n"); fflush(stdout);
     startTime(&timer);
 
     // if(argc < 2) {
