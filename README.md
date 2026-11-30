@@ -7,11 +7,6 @@ Learning CUDA parallel programming.  To start, enable nvcc compiler driver as St
 
 <img width="400" alt="Screenshot 2026-09-13 at 4 57 44 PM" src="https://github.com/user-attachments/assets/bbf94010-fd45-40d6-91f1-b06fd10fe410" />
 
-## BPN 
-Original Back propagation neural network (1 hidden layer) for color mapping from 1996.
-It was written to run on a CPU. 
-Training generally took 4+ hours.
-
 ## Test 
 Generates bitmap test images: R, G, B, Gray 256 x 1
 > ./test
@@ -45,9 +40,6 @@ Changed bitmap load into ReadBmpInfo(), ReadBmp() \
 > ./doublebuf large_sky.bmp 1920x1280 (7.3MB) \
 <img width="461" height="752" alt="Screenshot 2026-11-28 at 5 27 04 PM" src="https://github.com/user-attachments/assets/4225bdb5-6c36-4d97-a1c1-ff4e49f1208d" />
 
-
-
-
 ## Parallel BPN by geromidg
 Modified project to serve our configuration (RGB) \
 Improved accuracy with less nodes ? \
@@ -58,6 +50,18 @@ Improved accuracy with less nodes ? \
 #define NETWORK_CONFIGURATION {3, 600, 3} \
 <img width="243" height="132" alt="Screenshot 2026-11-27 at 6 49 07 PM" src="https://github.com/user-attachments/assets/b4d72ae1-74e5-42ba-bcd0-12e00a073aed" />
 
+## BPN_xor
+xor example code exercise. \
+<img width="348" height="101" alt="Screenshot 2026-11-29 at 5 11 21 PM" src="https://github.com/user-attachments/assets/531c2e46-8cad-4311-8f3e-72e6d65b46c1" />
+
+## BPN-main 
+Original Back propagation neural network (1 hidden layer) for color mapping from 1996.
+It was written to run on a CPU. 
+Training generally took 4+ hours.
+
+## BPN 
+Reviving BPN-main code in attempt to use CUDA GPU. \
+Not yet functional.
 
 # Reference
 1. Stephen Smith's Blog, Playing with CUDA on My NVIDIA Jetson Nano, June 20, 2020
@@ -80,4 +84,8 @@ https://github.com/geromidg/backpropagation_cuda
 
 7. Double Buffer Example, Coddykit
 https://www.coddykit.com/courses/learn_cuda/the-double-buffering-pipeline-12275510
+
+8. C++ Neural Netowrks and Fuzzy Logic by Valluru Rao
+https://people.ece.ubc.ca/msucu/documents/programming/C++%20neural%20networks%20and%20fuzzy%20logic.pdf
+
 
