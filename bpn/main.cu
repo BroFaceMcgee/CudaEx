@@ -84,7 +84,7 @@ int main (int argc, char *argv[])
                     input_layer_weights, 
                     hidden_layer_neurons,
                     output_layer_weights,
-                    output;
+                    expected);
         cudaDeviceSynchronize();
 
         /*
@@ -127,7 +127,7 @@ int main (int argc, char *argv[])
     free(output_layer_weights);
     free(hidden_layer_neurons);
     free(input);
-    free(output);
+    free(expected);
     return 0;
 }
 

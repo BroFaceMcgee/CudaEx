@@ -2,6 +2,35 @@
 #include <stdlib.h>
 #include "support.h"
 
+float LEARNING_RATE = .8;
+int FUNC = 0;
+
+void forwardPropagation(unsigned char *input,
+                        float *input_weights,
+                        float *hiddenLayer,
+                        float *output_weights,
+                        unsigned char *output,
+						int index);
+void backPropagation(	float *input_weights,
+                        float *hiddenLayer,
+                        float *output_weights,
+                        unsigned char *output,
+                        unsigned char *expected,
+						int index,
+						float *input_errors,
+						float *output_errors);
+
+void adjusWeights(unsigned char *input,
+					float *input_weights,
+					float *hiddenLayer,
+					float *output_weights,
+					float *input_errors,
+					float *output_errors);
+
+float absol(double value);
+float Lin_func(double out);
+float Sig_func(double out);
+
 /*
  * GPU Kernel function
  * - do octree lookup ?
@@ -16,7 +45,7 @@ __global__ void kernel(unsigned char* src_lut,              // [in] source look 
                         int height,                         // [in] image height
                         int rowSize)                        // [in] 1 row of image size
 {
-    int i = blockDim.x * blockIdx.x + threadIdx.x * NUM_PIXELS ; 
+    int i = blockDim.x * blockIdx.x + threadIdx.x * 3; 
 
     /*
      * Don't need src_lut if it is uniform 
@@ -29,7 +58,7 @@ __global__ void kernel(unsigned char* src_lut,              // [in] source look 
             unsigned char b = (unsigned char)(((float)image[i+2]*(float)25/(float)255));
 
             // calculate index into lut
-            int j = (r * 25 * 25 + g * 25 + b) * NUM_PIXELS;
+            int j = (r * 25 * 25 + g * 25 + b) * 3;
             j = (j>=lut_size-3)? lut_size-3:j;
 
             unsigned char rr = des_lut[j]<=25?des_lut[j]:25;
@@ -60,24 +89,41 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
                  unsigned char* expected)    // [in] array of output of RGB triplets (for now)
 {
 	/*
-	 * TODO create output array
+	 * TODO random selection of training points
 	 */
+	unsigned char *output = (unsigned char*)malloc(TOTAL_DATA_BYTE_COUNT);
+	float *input_errors = (float*)malloc(NUM_NEURONS*sizeof(float));
+	float *output_errors = (float*)malloc(NUM_NEURONS*sizeof(float));
+
 	int i = 0;
 	for(i=0; i<NUM_TRAIN_DATA_POINTS; i++) {
 		forwardPropagation(input,
 							input_layer_weights,
 							hidden_layer_neurons,
 							output_layer_weights,
-							output);
-
-		backPropagation(input,
-						input_layer_weights,
+							output,
+							i);
+	
+		backPropagation(input_layer_weights,
 						hidden_layer_neurons,
 						output_layer_weights,
-						output);
+						output,
+						expected,
+						i,
+						input_errors,
+						output_errors);
 
-		adjusWeights();
+		adjusWeights(input,
+					input_layer_weights,
+					hidden_layer_neurons,
+					output_layer_weights,
+					input_errors,
+					output_errors);
 	}
+
+	free(output);
+	free(input_errors);
+	free(output_errors);
 }
 
 void forwardPropagation(unsigned char *input,
@@ -89,42 +135,38 @@ void forwardPropagation(unsigned char *input,
 {
 	// normalize range (0-1)
 	int i, j;
-	float r = (float)input[index] / 255.0;
-	float g = (float)input[index+1] / 255.0;
-	float b = (float)input[index+1] / 255.0;
+	double sum;
 
 // --- input -> hidden layer ---------------
 
 	for (i = 0; i < NUM_PIXELS; i ++)
 	{
+		sum = 0;
+
 		for (j = 0; j < NUM_NEURONS; j ++)								// walk through all the nodes
 		{
-			double sum = 0;
 			sum += (double)input[index] / 255.0 * input_weights[j];
 
-			if (func == 0)
-				hiddenLayer[j] = Lin_func((sum);							// linear filtering
+			if (FUNC == 0)
+				hiddenLayer[j] = Lin_func(sum);							// linear filtering
 
 			else
 				hiddenLayer[j] = Sig_func(sum);							// sigmoid filtering
 		}
-	}
 
 // --- hidden -> output --------------------
 
-	{
-		float sum = 0;
+		sum = 0;
 
-		for (i = 0; i < NUM_NEURONS; i ++)								// walk through hidden layer
+		for (j = 0; j < NUM_NEURONS; j ++)								// walk through hidden layer
 		{
-			sum += hiddenLayer[i] * output_weights[i];
+			sum += hiddenLayer[j] * output_weights[j];
 		}
 
-		if (func == 0)
-			output[j] = (unsigned char)(Lin_func(sum) * 255);			// linear filtering
-
-		else
-			output[j] = (unsigned char)(Sig_func(sum) * 255);			// sigmoid filtering
+		// quantization function
+		float out = FUNC == 0? Lin_func(sum) : Sig_func(sum);
+		// scale range from (0-10) to (0-255)
+		output[i] = (unsigned char)(out * 255);
 	}
 }
 
@@ -133,18 +175,19 @@ void backPropagation(	float *input_weights,
                         float *output_weights,
                         unsigned char *output,
                         unsigned char *expected,
+						int index,
 						float *input_errors,
 						float *output_errors)
 {
-	float *E = malloc(NUM_NEURONS * sizeof(float));							// error for output & hidden layer
-
 // --- error of output ---------------------
-
+	int i;
+	
 	for (i = 0; i < NUM_PIXELS; i ++){
-		/*
-		 * TODO normalize to range (0 - 1)
-		 */
-		output_errors[i] = output[i] * (1.0 - output[i]) * (expected[i] - output[i]);
+		// normalize to range (0 - 1)
+		int p = index * NUM_PIXELS + i; 
+		float out = (float)output[p]/255.0;
+		float exp = (float)expected[p]/255.0;
+		output_errors[i] = out * (1.0 - out) * (exp - out);
 	}
 
 // --- error of hidden layer ---------------
@@ -161,13 +204,11 @@ void backPropagation(	float *input_weights,
 }
 
 void adjusWeights(unsigned char *input,
-						float *input_weights,
-                        float *hiddenLayer,
-                        float *output_weights,
-                        unsigned char *output,
-                        unsigned char *expected,
-						float *input_errors,
-						float *output_errors)
+					float *input_weights,
+					float *hiddenLayer,
+					float *output_weights,
+					float *input_errors,
+					float *output_errors)
 {
 // --- wts change at output layer ----------
 
@@ -175,16 +216,19 @@ void adjusWeights(unsigned char *input,
 
 	for (i = 0; i < NUM_NEURONS; i ++)
 		for (j = 0; j < NUM_PIXELS; j ++)
-			output_weights[i * NUM_PIXELS + j] += hiddenLayer[i] * output_errors[j] * LEARNING_RATE;		// dm[i][j] += y[i] * E4[j] * rt;
+			output_weights[i] += hiddenLayer[i] * output_errors[j] * LEARNING_RATE;		// dm[i][j] += y[i] * E4[j] * rt;
 
 // --- wt change at hidden layer -----------
 
-	for (i = 0; i < NUM_NEURONS; i ++)
-		for (j = 0; j < NUM_PIXELS; j ++)
-			input_weights[j * NUM_NEURONS + i] += input[i] * input_errors[j + NUM_PIXELS] * LEARNING_RATE;			// dm2[i][j] += x[i] * E3[j] * rt;
+	for (i = 0; i < NUM_NEURONS; i ++){
+		for (j = 0; j < NUM_PIXELS; j ++) {
+			float in = (float)input[j]/255.0;
+			input_weights[i] += in * input_errors[i] * LEARNING_RATE;			// dm2[i][j] += x[i] * E3[j] * rt;
+		}
+	}
 }
 
-float absol(float value)
+float absol(double value)
 {
 	if (value >= 0)												// when (+) or zero
 		return value;
@@ -193,7 +237,7 @@ float absol(float value)
 		return (0.0 - value);									// return (+) when (-) 
 }
 
-float Lin_func(float out)
+float Lin_func(double out)
 {
 	if (out > .9)												// upper bound. clip
 		return .9;
@@ -205,8 +249,9 @@ float Lin_func(float out)
 		return out;												// linear function
 }
 
-float Sig_func(float out)
+float Sig_func(double out)
 {
+	double e = 2.718281828; 									// natural log value
 	out = 1 / (1 + (float)pow(e, out));							// sigmoid function			
 	return out;
 }

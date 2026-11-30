@@ -4,11 +4,11 @@
 #include <sys/time.h>
 #include <stdint.h>
 
-int NUM_TRAIN_DATA_POINTS = 1000;
-int NUM_PIXELS = 3;
-int TOTAL_DATA_BYTE_COUNT = NUM_TRAIN_DATA_POINTS * NUM_PIXELS;
-int NUM_NEURONS = 400;
-float LEARNING_RATE = .8;
+#define NUM_TRAIN_DATA_POINTS 1000
+#define NUM_PIXELS 3
+#define TOTAL_DATA_BYTE_COUNT 3000
+#define NUM_NEURONS 400
+
 
 typedef struct {
     struct timeval startTime;
@@ -25,7 +25,7 @@ float* createWeights(int weight_size);
 float* readWeightsFile(char* file_name,        // [in] file to read
                         int *weight_size);      // [out] number of elements in array
 void writeWeights2File( char* file_name,        // [in] destination file name path
-                        float *weights);         // [in] weights array
+                        float *weights,         // [in] weights array
                         int weights_size);       // [in] num of elements
 
 void writeBinaryFile(unsigned char *rgb, int size, char* file_name);
