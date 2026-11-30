@@ -62,9 +62,11 @@ Training generally took 4+ hours.
 
 ## BPN 
 Reviving BPN-main code in attempt to use CUDA GPU. \
+Faulty - only produces 0. \
 Test/debug in progress for training. \
 > ./bpn 
-<img width="366" height="626" alt="Screenshot 2026-11-29 at 7 41 45 PM" src="https://github.com/user-attachments/assets/b6882af5-64b8-444b-9a14-2af3ea6c1589" />
+<img width="385" height="905" alt="Screenshot 2026-11-29 at 7 52 05 PM" src="https://github.com/user-attachments/assets/f5c9944c-87c9-47e1-91fa-6989c952b9c9" />
+
 
 
 
