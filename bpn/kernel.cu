@@ -152,35 +152,46 @@ void forwardPropagation(unsigned char *input,
 	// normalize range (0-1)
 	int i, j;
 	double sum;
+	int weightIndex;
+	float out;
 
 // --- input -> hidden layer ---------------
 
-	for (i = 0; i < NUM_PIXELS; i ++)
+	for (j = 0; j < NUM_NEURONS; j ++)								// walk through all the destination neurons
 	{
 		sum = 0;
-
-		for (j = 0; j < NUM_NEURONS; j ++)								// walk through all the nodes
+		weightIndex = j * NUM_PIXELS;
+		for (i = 0; i < NUM_PIXELS; i ++)
 		{
-			sum += (double)input[index] / 255.0 * input_weights[j];
-
-			if (FUNC == 0)
-				hiddenLayer[j] = Lin_func(sum);							// linear filtering
-
-			else
-				hiddenLayer[j] = Sig_func(sum);							// sigmoid filtering
+			// Matrix multiplication
+			sum += (double)input[index+i] / 255.0 * input_weights[weightIndex + i];
 		}
+		if (FUNC == 0)
+			hiddenLayer[j] = Lin_func(sum);							// linear filtering
+
+		else
+			hiddenLayer[j] = Sig_func(sum);							// sigmoid filtering
+	}
 
 // --- hidden -> output --------------------
 
+	for (i = 0; i < NUM_PIXELS; i ++)								// walk through destination RGB nodes
+	{
 		sum = 0;
+		weightIndex = i * NUM_NEURONS;
 
-		for (j = 0; j < NUM_NEURONS; j ++)								// walk through hidden layer
+		for (j = 0; j < NUM_NEURONS; j ++)							// walk through hidden layer
 		{
-			sum += hiddenLayer[j] * output_weights[j];
+			// matrix multiplication
+			sum += hiddenLayer[j] * output_weights[weightIndex + j];
 		}
 
-		// quantization function
-		float out = FUNC == 0? Lin_func(sum) : Sig_func(sum);
+		if (FUNC == 0)
+			out = Lin_func(sum);									// linear filtering
+
+		else
+			out = Sig_func(sum);									// sigmoid filtering
+
 		// scale range from (0-10) to (0-255)
 		output[i] = (unsigned char)(out * 255);
 	}
