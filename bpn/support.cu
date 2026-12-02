@@ -180,7 +180,7 @@ void writeBmp(  char* file_name,        // [in] destination file name path
     printf("image written \n");
 }
 
-void initWeights(float* weights) 
+void initWeights(float* weights, int size) 
 {
     int		sign  = 0;
 	float	quant = 65534;										// integer entire range
@@ -188,7 +188,7 @@ void initWeights(float* weights)
 	srand ((unsigned) time (NULL));								// seed for random #
 
 
-	for (int a = 0; a < NUM_NEURONS; a ++)
+	for (int a = 0; a < size; a ++)
 	{
 		sign = rand() % 2;
 
