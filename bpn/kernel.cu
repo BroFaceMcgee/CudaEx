@@ -3,7 +3,7 @@
 #include "support.h"
 
 float LEARNING_RATE = .8;
-int FUNC = 0;
+int FUNC = 1;
 
 void forwardPropagation(unsigned char *input,
                         float *input_weights,
@@ -108,16 +108,16 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 							output,
 							i);
 	
-		backPropagation(input_layer_weights,
-						hidden_layer_neurons,
-						output_layer_weights,
-						output,
-						expected,
-						i,
-						input_errors,
-						output_errors);
+		findErrors(input_layer_weights,
+					hidden_layer_neurons,
+					output_layer_weights,
+					output,
+					expected,
+					i,
+					input_errors,
+					output_errors);
 
-		adjusWeights(input,
+		backPropagation(input,
 					input_layer_weights,
 					hidden_layer_neurons,
 					output_layer_weights,
@@ -197,24 +197,26 @@ void forwardPropagation(unsigned char *input,
 	}
 }
 
-void backPropagation(	float *input_weights,
-                        float *hiddenLayer,
-                        float *output_weights,
-                        unsigned char *output,
-                        unsigned char *expected,
-						int index,
-						float *input_errors,
-						float *output_errors)
+void findErrors(float *input_weights,
+				float *hiddenLayer,
+				float *output_weights,
+				unsigned char *output,
+				unsigned char *expected,
+				int index,
+				float *input_errors,
+				float *output_errors)
 {
 // --- error of output ---------------------
 	int i;
-	
+	double totalError = 0;
 	for (i = 0; i < NUM_PIXELS; i ++){
 		// normalize to range (0 - 1)
 		int p = index * NUM_PIXELS + i; 
 		float out = (float)output[p]/255.0;
 		float exp = (float)expected[p]/255.0;
-		output_errors[i] = out * (1.0 - out) * (exp - out);
+
+		output_errors[i] = (exp - out) * (exp - out) / 2;
+		totalError += output_errors[i];
 	}
 
 // --- error of hidden layer ---------------
@@ -230,7 +232,7 @@ void backPropagation(	float *input_weights,
 	}
 }
 
-void adjusWeights(unsigned char *input,
+void backPropagation(unsigned char *input,
 					float *input_weights,
 					float *hiddenLayer,
 					float *output_weights,
@@ -240,17 +242,20 @@ void adjusWeights(unsigned char *input,
 // --- wts change at output layer ----------
 
 	int		i,j;
+	int weightIndex;
 
-	for (i = 0; i < NUM_NEURONS; i ++)
-		for (j = 0; j < NUM_PIXELS; j ++)
-			output_weights[i] += hiddenLayer[i] * output_errors[j] * LEARNING_RATE;		// dm[i][j] += y[i] * E4[j] * rt;
+	for (j = 0; j < NUM_PIXELS; j ++) {
+		weightIndex = j * NUM_NEURONS;
+		for (i = 0; i < NUM_NEURONS; i ++)
+			output_weights[weightIndex + i] += hiddenLayer[i] * output_errors[j] * LEARNING_RATE;		// dm[i][j] += y[i] * E4[j] * rt;
 
 // --- wt change at hidden layer -----------
 
 	for (i = 0; i < NUM_NEURONS; i ++){
+		weightIndex = i * NUM_NEURONS;
 		for (j = 0; j < NUM_PIXELS; j ++) {
 			float in = (float)input[j]/255.0;
-			input_weights[i] += in * input_errors[i] * LEARNING_RATE;			// dm2[i][j] += x[i] * E3[j] * rt;
+			input_weights[weightIndex+j] += in * input_errors[i] * LEARNING_RATE;			// dm2[i][j] += x[i] * E3[j] * rt;
 		}
 	}
 }

@@ -50,13 +50,13 @@ int main (int argc, char *argv[])
     float *input_layer_weights;
     float *hidden_layer_neurons;
     float *output_layer_weights;
+    int weight_size = NUM_NEURONS * NUM_PIXELS;
+    input_layer_weights = (float*)malloc(weight_size * sizeof(float));
+    hidden_layer_neurons = (float*)malloc(weight_size * sizeof(float));
+    output_layer_weights = (float*)malloc(weight_size * sizeof(float));
 
-    input_layer_weights = (float*)malloc(NUM_NEURONS * sizeof(float));
-    hidden_layer_neurons = (float*)malloc(NUM_NEURONS * sizeof(float));
-    output_layer_weights = (float*)malloc(NUM_NEURONS * sizeof(float));
-
-    initWeights(input_layer_weights);
-    initWeights(output_layer_weights);
+    initWeights(input_layer_weights, weight_size);
+    initWeights(output_layer_weights, weight_size);
 
     // Input / Expected output ---------------------------
     printf("Initialize input and expected output...\n"); 
@@ -90,8 +90,8 @@ int main (int argc, char *argv[])
         /*
          * TODO someday -- NUM_NEURONS may be dynamic from read file
          */
-        writeWeights2File("input_layer_weights.bin", input_layer_weights, NUM_NEURONS);
-        writeWeights2File("output_layer_weights.bin", output_layer_weights, NUM_NEURONS);
+        writeWeights2File("input_layer_weights.bin", input_layer_weights, weight_size);
+        writeWeights2File("output_layer_weights.bin", output_layer_weights, weight_size);
     // }
 
     // else if(argv[1] == "run") {
