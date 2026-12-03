@@ -1,194 +1,282 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include "support.h"
+#include "color_converter.cuh"
+#include "icc_parser.hpp"
 
 /*
  * https://www.coddykit.com/courses/learn_cuda/the-double-buffering-pipeline-12275510
  */
 
-#define CHUNK_ELEMENTS (1024 * 1024) // 1M floats per chunk (~4 MB)
-#define CHUNK_BYTES (CHUNK_ELEMENTS * sizeof(float))
+// File-based wrapper for the double-buffering implementation in kernel.cu.
+void convertRGBToRGBDoubleBuffered(
+    char *input_file,
+    char *output_file,
+    int data_offset,
+    uint32_t image_width,
+    int32_t image_height,
+    uint32_t row_size,
+    float *h_XYZ_matrix,
+    float *h_inverse_XYZ_matrix,
+    float *h_red_TRC_lut,
+    float *h_green_TRC_lut,
+    float *h_blue_TRC_lut,
+    float *h_red_inverse_TRC_lut,
+    float *h_green_inverse_TRC_lut,
+    float *h_blue_inverse_TRC_lut
+);
 
+void convertRGBToCMYKDoubleBuffered(
+    char *input_file,
+    uint8_t *h_output_image,
+    int data_offset,
+    uint32_t image_width,
+    int32_t image_height,
+    uint32_t row_size,
+    float *h_XYZ_matrix,
+    float *h_red_TRC_lut,
+    float *h_green_TRC_lut,
+    float *h_blue_TRC_lut,
+    float *h_l_b_curve,
+    float *h_a_b_curve,
+    float *h_b_b_curve,
+    float *h_cmyk_lut,
+    float *h_cyan_a_curve,
+    float *h_magenta_a_curve,
+    float *h_yellow_a_curve,
+    float *h_black_a_curve,
+    float lab_scale = 1.0f
+);
 
-__global__ void kernel(unsigned char* des_lut,             // [in] destination look up table
-                        int lut_size,                       // [in] look up table size
-                        unsigned char* input,               // [in/out] image pixels
-                        unsigned char* output,               // [in/out] image pixels
-                        int height,                         // [in] image height
-                        int rowSize)                        // [in] 1 row of image size
-{
-    int i = blockDim.x * blockIdx.x + threadIdx.x * 3 ; 
-
-    /*
-     * Don't need src_lut if it is uniform 
-     */
-    if(i < (height * rowSize - 2)) {
-
-        if(input[i] != 0 && input[i+1] != 0 && input[i+2] != 0) {
-            unsigned char r = (unsigned char)(((float)input[i]*(float)25/(float)255));
-            unsigned char g = (unsigned char)(((float)input[i+1]*(float)25/(float)255));
-            unsigned char b = (unsigned char)(((float)input[i+2]*(float)25/(float)255));
-
-            // calculate index into lut
-            int j = (r * 25 * 25 + g * 25 + b) * 3;
-            j = (j>=lut_size-3)? lut_size-3:j;
-
-            unsigned char rr = des_lut[j]<=25?des_lut[j]:25;
-            unsigned char gg = des_lut[j+1]<=25?des_lut[j+1]:25;
-            unsigned char bb = des_lut[j+2]<=25?des_lut[j+2]:25;
-
-            //printf("i:%d r:%d g:%d b%d j:%d rr:%d gg:%d bb:%d \n", i, (int)r, (int)g, (int)b, j, (int)rr, (int)gg, (int)bb);
-
-            output[i] = (unsigned char)((float)rr*(float)255/(float)25);
-            output[i+1] = (unsigned char)((float)gg*(float)255/(float)25);
-            output[i+2] = (unsigned char)((float)bb*(float)255/(float)25);
-            //printf("threadIdx.x: %d, blockIdx.x: %d, blockDim.x: %d i: %d\n", threadIdx.x, blockIdx.x, blockDim.x, i);
-        }
-    }
-}
-
-__global__ void processChunk(const float* in, float* out, int n) {
-    int idx = blockIdx.x * blockDim.x + threadIdx.x;
-    if (idx < n) {
-        out[idx] = in[idx] * 2.0f + 1.0f;
-    }
-}
 int main (int argc, char *argv[])
 {
     Timer timer;
-    cudaError_t cuda_ret;
 
-    // Read GPU capability ----------------------------------------------
-
-    int deviceId = 0; // Check the first GPU
-    cudaDeviceProp prop;
-    
-    // Fetch device properties
-    cudaError_t status = cudaGetDeviceProperties(&prop, deviceId);
-
-    int maxThreadsPerBlock = prop.maxThreadsPerBlock;
-    int maxThreadsPerMultiProcessor = prop.maxThreadsPerMultiProcessor;
-    int maxGridSize = prop.maxGridSize[0];
-
-    // Load LUT ----------------------------------------------
-
-
-    char *DES_LUT_FILE_PATH = "des_lut.raw";
-    int NUM_PIXELS = 25 * 25 * 25;
-    int NUM_COLORS = 3;
-    int PIXEL_SIZE = sizeof(unsigned char) * NUM_COLORS;
-    int LUT_ARRAY_SIZE = sizeof(unsigned char)*NUM_PIXELS*PIXEL_SIZE;
-    unsigned char *des_lut;
-
-    cudaError_t err = cudaMallocHost((void**)&des_lut, LUT_ARRAY_SIZE*sizeof(unsigned char));
-    if (err != cudaSuccess) {
-        printf("Pinned allocation failed des_lut: %s\n", cudaGetErrorString(err));
-        return -1;
+    if(argc != 4)
+    {
+        printf("Usage: %s <input.bmp> <source.icc> <destination.icc>\n",
+               argv[0]);
+        return 1;
     }
-
     /*
-     * Read rgb.raw file -- change to look up table file someday ?
-     */
-    readBinaryFile(des_lut, LUT_ARRAY_SIZE, DES_LUT_FILE_PATH);
+    Example Command Line
+    This is just for copy paste ease
 
-    unsigned char *device_des_lut;
-    cuda_ret = cudaMalloc((void**) &device_des_lut, sizeof(unsigned char)*LUT_ARRAY_SIZE);
-    if(cuda_ret != cudaSuccess) FATAL("Unable to allocate device_des_lut");
-
+    ./doublebuf ../input_images/snail.bmp ../icc_profiles/sRGB-elle-V4-srgbtrc.icc ../icc_profiles/sRGB-v4.icc
+    */
 
     // Initialize host variables ----------------------------------------------
-
     printf("\nSetting up the problem..."); fflush(stdout);
     startTime(&timer);
 
-    int width, height, rowSize, dataOffset;
-    unsigned char *image;
-
+    int width = 0, height = 0, rowSize = 0, dataOffset = 0;
     readBmpInfo(&width, &height, &rowSize, &dataOffset, argv[1]);
-    int imageSize = height*rowSize;
 
-    writeBmpInfo("processed.bmp", width, height, rowSize);
-
-    unsigned char *h_in[2], *h_out[2];
-    unsigned char *d_in[2], *d_out[2];
-    cudaStream_t streams[2];
-    size_t items_read[2] = {0, 0};
-
-    for (int i = 0; i < 2; i++) {
-        cudaMallocHost(&h_in[i], CHUNK_BYTES);
-        cudaMallocHost(&h_out[i], CHUNK_BYTES);
-        cudaMalloc(&d_in[i], CHUNK_BYTES);
-        cudaMalloc(&d_out[i], CHUNK_BYTES);
-        cudaStreamCreate(&streams[i]);
+    if(width <= 0 || height == 0 || height == INT_MIN || rowSize <= 0 ||
+       (size_t)rowSize < (size_t)width * 3 || dataOffset < 0)
+    {
+        fprintf(stderr, "Invalid BMP dimensions, row size or data offset\n");
+        return 1;
     }
 
-    int blockSize = 256;
-    int iter = 0;
-    int totalOffset = dataOffset;
+    // The existing chunk reader uses an integer file offset.
+    size_t image_size = (size_t)abs(height) * rowSize;
+    if(image_size > (size_t)(INT_MAX - dataOffset))
+    {
+        fprintf(stderr, "Image too large for integer file offsets\n");
+        return 1;
+    }
 
-    // 2. Main Double-Buffering Loop
-    while (1) {
-        printf("while loop iter:%d\n", iter);
-        int cur = iter % 2;
+    // Source RGB profile (ordinary host memory)
+    float h_XYZ_matrix[9];
+    float h_red_TRC_lut[256];
+    float h_green_TRC_lut[256];
+    float h_blue_TRC_lut[256];
 
-        // Wait for previous work on this buffer slot to finish before reusing it
-        if (iter >= 2) {
-            cudaStreamSynchronize(streams[cur]);
-            // Write the completed output from 2 iterations ago to disk
-            writeBmpData("processed.bmp", h_out[cur], items_read[cur]);
-            //printf("cur: %d bytes_wrote: %d \n", cur, bytes_wrote);
+    if(!readSRGBProfile(
+        argv[2],
+        h_XYZ_matrix,
+        h_red_TRC_lut,
+        h_green_TRC_lut,
+        h_blue_TRC_lut
+    ))
+        return 1;
+
+    // Determine destination color space
+    cmsHPROFILE destination_profile = cmsOpenProfileFromFile(argv[3], "r");
+
+    if(destination_profile == NULL)
+    {
+        fprintf(stderr, "Unable to open destination ICC profile\n");
+        return 1;
+    }
+
+    cmsColorSpaceSignature destination_space = cmsGetColorSpace(destination_profile);
+    cmsCloseProfile(destination_profile);
+
+    if(destination_space != cmsSigRgbData && destination_space != cmsSigCmykData)
+    {
+        fprintf(stderr, "Destination ICC profile must be RGB or CMYK\n");
+        return 1;
+    }
+
+    // RGB to RGB conversion --------------------------------------------------
+    if(destination_space == cmsSigRgbData)
+    {
+        // Destination RGB profile (ordinary host memory)
+        float h_inverse_XYZ_matrix[9];
+        float h_red_inverse_TRC_lut[INVERSE_TRC_SIZE];
+        float h_green_inverse_TRC_lut[INVERSE_TRC_SIZE];
+        float h_blue_inverse_TRC_lut[INVERSE_TRC_SIZE];
+
+        if(!readRGBOutputProfile(
+            argv[3],
+            h_inverse_XYZ_matrix,
+            h_red_inverse_TRC_lut,
+            h_green_inverse_TRC_lut,
+            h_blue_inverse_TRC_lut
+        ))
+            return 1;
+
+        char output_file[] = "../output_images/double_buffering_processed.bmp";
+        writeBmpInfo(output_file, width, height, rowSize);
+
+        stopTime(&timer);
+        printf("Host setup: %f s\n", elapsedTime(timer));
+        printf("Image dimensions: %d x %d\n", width, abs(height));
+
+        // Perform GPU color conversion -------------------------------------------
+        printf("Launching double-buffered color conversion...\n"); fflush(stdout);
+        startTime(&timer);
+
+        convertRGBToRGBDoubleBuffered(
+            argv[1],
+            output_file,
+            dataOffset,
+            width,
+            height,
+            rowSize,
+            h_XYZ_matrix,
+            h_inverse_XYZ_matrix,
+            h_red_TRC_lut,
+            h_green_TRC_lut,
+            h_blue_TRC_lut,
+            h_red_inverse_TRC_lut,
+            h_green_inverse_TRC_lut,
+            h_blue_inverse_TRC_lut
+        );
+
+        stopTime(&timer);
+        printf("Total double-buffered pipeline (including chunk I/O): %f s\n",
+               elapsedTime(timer));
+    }
+    // RGB to CMYK conversion -------------------------------------------------
+    else
+    {
+        // Destination CMYK profile
+        float h_l_b_curve[B_CURVE_SIZE];
+        float h_a_b_curve[B_CURVE_SIZE];
+        float h_b_b_curve[B_CURVE_SIZE];
+
+        float *h_cmyk_lut = (float*)malloc(
+            CLUT_NODE_COUNT * CLUT_CHANNELS * sizeof(float)
+        );
+
+        float h_cyan_a_curve[A_CURVE_SIZE];
+        float h_magenta_a_curve[A_CURVE_SIZE];
+        float h_yellow_a_curve[A_CURVE_SIZE];
+        float h_black_a_curve[A_CURVE_SIZE];
+
+        if(h_cmyk_lut == NULL)
+        {
+            fprintf(stderr, "Unable to allocate CMYK LUT\n");
+            return 1;
         }
 
-        // Read next chunk from disk into pinned host memory
-        items_read[cur] = readBmp(h_in[cur], CHUNK_ELEMENTS, totalOffset, argv[1]);
-        totalOffset += items_read[cur];
-
-        //items_read[cur] = fread(h_in[cur], sizeof(float), CHUNK_ELEMENTS, fin);
-        printf("items_read[%d]: %d \n", cur, items_read[cur]);
-
-        if (items_read[cur] == 0) {
-            break; // End of file reached
-            printf("End of file reached \n");
+        if(!readCMYKOutputProfile(
+            argv[3],
+            h_l_b_curve,
+            h_a_b_curve,
+            h_b_b_curve,
+            h_cmyk_lut,
+            h_cyan_a_curve,
+            h_magenta_a_curve,
+            h_yellow_a_curve,
+            h_black_a_curve
+        ))
+        {
+            free(h_cmyk_lut);
+            return 1;
         }
 
-        size_t current_bytes = items_read[cur] * sizeof(float);
-        int gridSize = (items_read[cur] + blockSize - 1) / blockSize;
+        // CMYK output contains four bytes per pixel, with no BMP padding
+        if((size_t)width > SIZE_MAX / 4 / (size_t)abs(height))
+        {
+            fprintf(stderr, "CMYK image is too large\n");
+            free(h_cmyk_lut);
+            return 1;
+        }
 
-        // Enqueue async H2D copy, kernel execution, and D2H copy into the stream
-        cudaMemcpyAsync(device_des_lut, des_lut, LUT_ARRAY_SIZE, cudaMemcpyHostToDevice, streams[cur]);
-        cudaMemcpyAsync(d_in[cur], h_in[cur], current_bytes, cudaMemcpyHostToDevice, streams[cur]);
-        /*
-         * TODO size of the last chunk will be smaller
-         */
-        kernel<<<gridSize,blockSize, 0, streams[cur]>>>(device_des_lut, LUT_ARRAY_SIZE, d_in[cur], d_out[cur], height, rowSize);
-        cudaMemcpyAsync(h_out[cur], d_out[cur], current_bytes, cudaMemcpyDeviceToHost, streams[cur]);
+        size_t output_size = (size_t)width * abs(height) * 4;
+        unsigned char *output_image = (unsigned char*)malloc(output_size);
 
-        iter++;
+        if(output_image == NULL)
+        {
+            fprintf(stderr, "Unable to allocate CMYK output image\n");
+            free(h_cmyk_lut);
+            return 1;
+        }
+
+        stopTime(&timer);
+        printf("Host setup: %f s\n", elapsedTime(timer));
+        printf("Image dimensions: %d x %d\n", width, abs(height));
+
+        // Perform GPU color conversion ---------------------------------------
+        printf("Launching double-buffered RGB to CMYK conversion...\n"); fflush(stdout);
+        startTime(&timer);
+
+        convertRGBToCMYKDoubleBuffered(
+            argv[1],
+            output_image,
+            dataOffset,
+            width,
+            height,
+            rowSize,
+            h_XYZ_matrix,
+            h_red_TRC_lut,
+            h_green_TRC_lut,
+            h_blue_TRC_lut,
+            h_l_b_curve,
+            h_a_b_curve,
+            h_b_b_curve,
+            h_cmyk_lut,
+            h_cyan_a_curve,
+            h_magenta_a_curve,
+            h_yellow_a_curve,
+            h_black_a_curve
+        );
+
+        stopTime(&timer);
+        printf("Total double-buffered pipeline (including chunk I/O): %f s\n",
+               elapsedTime(timer));
+
+        free(h_cmyk_lut);
+
+        char output_file[] = "../output_images/double_buffering_processed.tiff";
+
+        // TODO: Write CMYK output to a TIFF file here.
+        // output_image contains interleaved 8-bit C, M, Y, K channels.
+        // Each row contains width * 4 bytes (no padding).
+        // Image height is abs(height), and rows retain the input buffer order.
+        // If readBmp preserves BMP file order, positive height is bottom-up.
+        // Use the appropriate TIFF orientation or reverse rows if necessary.
+        // Embed the destination ICC profile (argv[3]) when writing the TIFF.
+
+        printf("CMYK conversion complete. TIFF writing not implemented: %s\n",
+               output_file);
+        free(output_image);
     }
 
-    // 3. Drain/Flush the remaining in-flight buffer(s)
-    // If iter == 1, only slot 0 was used. If iter >= 2, both slots may have pending writes.
-    // int pending = (iter == 1) ? 1 : 2;
-    // for (int i = 0; i < pending; i++) {
-    //     int slot = (iter - pending + i) % 2;
-    //     if (items_read[slot] > 0) {
-    //         cudaStreamSynchronize(streams[slot]);
-    //         fwrite(h_out[slot], sizeof(float), items_read[slot], fout);
-    //     }
-    // }
-
-    // Free memory ------------------------------------------------------------
-
-    stopTime(&timer); printf("%f s\n", elapsedTime(timer));
-
-    for (int i = 0; i < 2; i++) {
-        cudaStreamDestroy(streams[i]);
-        cudaFreeHost(h_in[i]);
-        cudaFreeHost(h_out[i]);
-        cudaFreeHost(h_out[i]);
-        cudaFree(d_in[i]);
-        cudaFree(d_out[i]);
-    }
     return 0;
 }
-
