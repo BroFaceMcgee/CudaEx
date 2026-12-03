@@ -17,6 +17,11 @@ void generateRGBImage(unsigned char *rgb);
 void writeTextFile(unsigned char *rgb, int size, char* file_name);
 void writeBinaryFile(unsigned char *rgb, int size, char* file_name);
 void readBinaryFile(unsigned char *rgb, int size, char* file_name);
+
+void writeTag(FILE* f, uint16_t tag, uint16_t field_type, uint32_t val_count, uint32_t value);
+void writeTagLarge(FILE* f, uint16_t tag, uint16_t field_type, uint32_t val_count, uint32_t val_offset, char* value);
+void writeCYMK(char* file_name, char* image_data, short img_len, short img_width);
+
 void removeFile(char* file_name);
 unsigned char* readBmp(int *width, int *height, int *rowSize, char* file_name);
 void writeBmp(  char* file_name, unsigned char* data, int widith, int height, int rowStride);
