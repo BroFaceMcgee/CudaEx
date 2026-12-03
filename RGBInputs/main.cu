@@ -1,146 +1,261 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include "support.h"
-
-void deviceLookUpTable(unsigned char* src_lut,      // [in] source look up table
-                        unsigned char* des_lut,     // [in] destination look up table
-                        int lut_size,               // [in] look up table size
-                        unsigned char* image,       // [in/out] image pixels
-                        int width,                  // [in] image width
-                        int height,                 // [in] image height
-                        int rowSize,                        // [in] 1 row of image size
-                        int maxThreadsPerBlock,             // [in] max threads
-                        int maxThreadsPerMultiProcessor,    // [in] max threads / process
-                        int maxGridSize);                    // [in] max grid size
+#include "color_converter.cuh"
+#include "icc_parser.hpp"
 
 int main (int argc, char *argv[])
 {
     Timer timer;
-    cudaError_t cuda_ret;
 
-    // Read GPU capability ----------------------------------------------
+    if(argc != 4)
+    {
+        printf("Usage: %s <input.bmp> <source.icc> <destination.icc>\n",
+               argv[0]);
+        return 1;
+    }
+    /*
+    Example Command Line
+    This is just for copy paste ease
 
-    int deviceId = 0; // Check the first GPU
-    cudaDeviceProp prop;
-    
-    // Fetch device properties
-    cudaError_t status = cudaGetDeviceProperties(&prop, deviceId);
-
-    int maxThreadsPerBlock = prop.maxThreadsPerBlock;
-    int maxThreadsPerMultiProcessor = prop.maxThreadsPerMultiProcessor;
-    int maxGridSize = prop.maxGridSize[0];
+    ./rgb ../input_images/snail.bmp ../icc_profiles/sRGB-elle-V4-srgbtrc.icc ../icc_profiles/sRGB-v4.icc
+    */
 
     // Initialize host variables ----------------------------------------------
-
     printf("\nSetting up the problem..."); fflush(stdout);
     startTime(&timer);
 
-    // Look up tables
-    char *SRC_LUT_FILE_PATH = "src_lut.raw";
-    char *DES_LUT_FILE_PATH = "des_lut.raw";
-    int NUM_PIXELS = 25 * 25 * 25;
-    int NUM_COLORS = 3;
-    int PIXEL_SIZE = sizeof(unsigned char) * NUM_COLORS;
-    int LUT_ARRAY_SIZE = sizeof(unsigned char)*NUM_PIXELS*PIXEL_SIZE;
-    unsigned char *src_lut = (unsigned char*) malloc( LUT_ARRAY_SIZE );
-    unsigned char *des_lut = (unsigned char*) malloc( LUT_ARRAY_SIZE );
-
-    /*
-     * Delete prexist rgb.raw file
-     */
-    removeFile(SRC_LUT_FILE_PATH);
-
-    /*
-     * Generate a rgb.raw file
-     */
-    generateRGBImage(src_lut);
-    
-    /*
-     * Write rgb.raw file
-     */
-    writeBinaryFile(src_lut, LUT_ARRAY_SIZE, SRC_LUT_FILE_PATH);
-
-    /*
-     * Read rgb.raw file -- change to look up table file someday ?
-     */
-    readBinaryFile(des_lut, LUT_ARRAY_SIZE, SRC_LUT_FILE_PATH);
-
-    /*
-     * Do Image processing with above LUTs (or profiles info or BPN weights)
-     */
-    // char *SRC_IMG_FILE_PATH = "src_img.raw";
-    // int IMAGE_WIDTH = 1000;
-    // int IMAGE_HEIGHT = 1000;
-    // int IMAGE_SIZE = IMAGE_WIDTH * IMAGE_HEIGHT * PIXEL_SIZE;
-    // unsigned char *image = (unsigned char*) malloc( IMAGE_SIZE );
-    // readBinaryFile(image, IMAGE_SIZE, SRC_IMG_FILE_PATH);
-
+    // Read input image
     int width, height, rowSize;
     unsigned char *image = readBmp(&width, &height, &rowSize, argv[1]);
 
-    stopTime(&timer); 
-    printf("%f s\n", elapsedTime(timer));
-    printf("Image dimensions: %u x %u\n", NUM_PIXELS);
+    if(image == NULL)
+        return 1;
 
-    // Allocate device variables ----------------------------------------------
-    printf("Allocate device variables..."); fflush(stdout);
-    startTime(&timer);
+    if(width <= 0 || height == 0 || height == INT_MIN || rowSize <= 0 ||
+       (size_t)rowSize < (size_t)width * 3)
+    {
+        fprintf(stderr, "Invalid BMP dimensions or row size\n");
+        free(image);
+        return 1;
+    }
 
-    cudaDeviceSynchronize();
-    stopTime(&timer); printf("%f s\n", elapsedTime(timer));
+    // Source RGB profile
+    float h_XYZ_matrix[9];
+    float h_red_TRC_lut[256];
+    float h_green_TRC_lut[256];
+    float h_blue_TRC_lut[256];
 
-    // Copy host variables to device ------------------------------------------
+    if(!readSRGBProfile(
+        argv[2],
+        h_XYZ_matrix,
+        h_red_TRC_lut,
+        h_green_TRC_lut,
+        h_blue_TRC_lut
+    ))
+    {
+        free(image);
+        return 1;
+    }
 
-    printf("Copying data from host to device..."); fflush(stdout);
-    startTime(&timer);
+    // Determine destination color space
+    cmsHPROFILE destination_profile = cmsOpenProfileFromFile(argv[3], "r");
 
-    cudaDeviceSynchronize();
-    stopTime(&timer); printf("%f s\n", elapsedTime(timer));
+    if(destination_profile == NULL)
+    {
+        fprintf(stderr, "Unable to open destination ICC profile\n");
+        free(image);
+        return 1;
+    }
 
-    // Launch kernel using standard sgemm interface ---------------------------
-    printf("Launching kernel..."); fflush(stdout);
-    startTime(&timer);
+    cmsColorSpaceSignature destination_space = cmsGetColorSpace(destination_profile);
+    cmsCloseProfile(destination_profile);
 
-    deviceLookUpTable(src_lut, 
-        des_lut, 
-        LUT_ARRAY_SIZE, 
-        image, width, 
-        height, 
-        rowSize,
-        maxThreadsPerBlock,
-        maxThreadsPerMultiProcessor,
-        maxGridSize);
-    
-    cuda_ret = cudaDeviceSynchronize();
-	if(cuda_ret != cudaSuccess) FATAL("Unable to launch kernel");
-    stopTime(&timer); printf("%f s\n", elapsedTime(timer));
+    if(destination_space != cmsSigRgbData && destination_space != cmsSigCmykData)
+    {
+        fprintf(stderr, "Destination ICC profile must be RGB or CMYK\n");
+        free(image);
+        return 1;
+    }
 
-    // Copy device variables from host ----------------------------------------
+    unsigned char *output_image = image;
 
-    printf("Copying data from device to host...\n"); fflush(stdout);
-    startTime(&timer);
+    // RGB to RGB conversion --------------------------------------------------
+    if(destination_space == cmsSigRgbData)
+    {
+        float h_inverse_XYZ_matrix[9];
+        float h_red_inverse_TRC_lut[INVERSE_TRC_SIZE];
+        float h_green_inverse_TRC_lut[INVERSE_TRC_SIZE];
+        float h_blue_inverse_TRC_lut[INVERSE_TRC_SIZE];
 
-    cudaDeviceSynchronize();
+        if(!readRGBOutputProfile(
+            argv[3],
+            h_inverse_XYZ_matrix,
+            h_red_inverse_TRC_lut,
+            h_green_inverse_TRC_lut,
+            h_blue_inverse_TRC_lut
+        ))
+        {
+            free(image);
+            return 1;
+        }
 
-    writeBmp("processed.bmp", image, width, height, rowSize);
+        stopTime(&timer);
+        printf("Host setup: %f s\n", elapsedTime(timer));
+        printf("Image dimensions: %d x %d\n", width, abs(height));
 
-    stopTime(&timer); printf("%f s\n", elapsedTime(timer));
+        // Perform GPU color conversion ---------------------------------------
+        printf("Launching RGB to RGB conversion...\n"); fflush(stdout);
+        startTime(&timer);
 
-    // Measure CPU Compute ----------------------------------------------------
-    printf("CPU Compute..."); fflush(stdout);
-    startTime(&timer);
+        convertRGBToRGB(
+            image,
+            output_image,
+            width,
+            height,
+            rowSize,
+            h_XYZ_matrix,
+            h_inverse_XYZ_matrix,
+            h_red_TRC_lut,
+            h_green_TRC_lut,
+            h_blue_TRC_lut,
+            h_red_inverse_TRC_lut,
+            h_green_inverse_TRC_lut,
+            h_blue_inverse_TRC_lut
+        );
 
+        stopTime(&timer);
+        printf("Total GPU conversion: %f s\n", elapsedTime(timer));
+    }
+    // RGB to CMYK conversion -------------------------------------------------
+    else
+    {
+        // Destination CMYK profile
+        float h_l_b_curve[B_CURVE_SIZE];
+        float h_a_b_curve[B_CURVE_SIZE];
+        float h_b_b_curve[B_CURVE_SIZE];
 
-    void hostLookUpTable(unsigned char* src_lut, unsigned char* des_lut, int lut_size, unsigned char* image,
-                            int width, int height, int rowSize, int maxThreadsPerBlock, int maxThreadsPerMultiProcessor, int maxGridSize);
+        float *h_cmyk_lut = (float*)malloc(
+            CLUT_NODE_COUNT * CLUT_CHANNELS * sizeof(float)
+        );
 
-    stopTime(&timer); printf("%f s\n", elapsedTime(timer));
+        float h_cyan_a_curve[A_CURVE_SIZE];
+        float h_magenta_a_curve[A_CURVE_SIZE];
+        float h_yellow_a_curve[A_CURVE_SIZE];
+        float h_black_a_curve[A_CURVE_SIZE];
+
+        if(h_cmyk_lut == NULL)
+        {
+            fprintf(stderr, "Unable to allocate CMYK LUT\n");
+            free(image);
+            return 1;
+        }
+
+        if(!readCMYKOutputProfile(
+            argv[3],
+            h_l_b_curve,
+            h_a_b_curve,
+            h_b_b_curve,
+            h_cmyk_lut,
+            h_cyan_a_curve,
+            h_magenta_a_curve,
+            h_yellow_a_curve,
+            h_black_a_curve
+        ))
+        {
+            free(h_cmyk_lut);
+            free(image);
+            return 1;
+        }
+
+        // CMYK output contains four bytes per pixel, with no BMP padding
+        if((size_t)width > SIZE_MAX / 4 / (size_t)abs(height))
+        {
+            fprintf(stderr, "CMYK image is too large\n");
+            free(h_cmyk_lut);
+            free(image);
+            return 1;
+        }
+
+        size_t output_size = (size_t)width * abs(height) * 4;
+        output_image = (unsigned char*)malloc(output_size);
+
+        if(output_image == NULL)
+        {
+            fprintf(stderr, "Unable to allocate CMYK output image\n");
+            free(h_cmyk_lut);
+            free(image);
+            return 1;
+        }
+
+        stopTime(&timer);
+        printf("Host setup: %f s\n", elapsedTime(timer));
+        printf("Image dimensions: %d x %d\n", width, abs(height));
+
+        // Perform GPU color conversion ---------------------------------------
+        printf("Launching RGB to CMYK conversion...\n"); fflush(stdout);
+        startTime(&timer);
+
+        convertRGBToCMYK(
+            image,
+            output_image,
+            width,
+            height,
+            rowSize,
+            h_XYZ_matrix,
+            h_red_TRC_lut,
+            h_green_TRC_lut,
+            h_blue_TRC_lut,
+            h_l_b_curve,
+            h_a_b_curve,
+            h_b_b_curve,
+            h_cmyk_lut,
+            h_cyan_a_curve,
+            h_magenta_a_curve,
+            h_yellow_a_curve,
+            h_black_a_curve
+        );
+
+        stopTime(&timer);
+        printf("Total GPU conversion: %f s\n", elapsedTime(timer));
+
+        free(h_cmyk_lut);
+    }
+
+    // Write output image -----------------------------------------------------
+    if(destination_space == cmsSigRgbData)
+    {
+        printf("Writing output image..."); fflush(stdout);
+        startTime(&timer);
+
+        char output_file[] = "../output_images/standard_processed.bmp";
+        writeBmp(output_file, output_image, width, height, rowSize);
+
+        stopTime(&timer);
+        printf("%f s\n", elapsedTime(timer));
+    }
+    else
+    {
+        char output_file[] = "../output_images/standard_processed.tiff";
+
+        // TODO: Write CMYK output to a TIFF file here.
+        // output_image contains interleaved 8-bit C, M, Y, K channels.
+        // Each row contains width * 4 bytes (no padding).
+        // Image height is abs(height), and rows retain the input buffer order.
+        // If readBmp preserves BMP file order, positive height is bottom-up.
+        // Use the appropriate TIFF orientation or reverse rows if necessary.
+        // Embed the destination ICC profile (argv[3]) when writing the TIFF.
+
+        printf("CMYK conversion complete. TIFF writing not implemented: %s\n",
+               output_file);
+    }
 
     // Free memory ------------------------------------------------------------
+    if(output_image != image)
+        free(output_image);
 
-    free(src_lut);
-    free(des_lut);
     free(image);
+
     return 0;
 }
-
