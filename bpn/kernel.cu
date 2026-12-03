@@ -11,7 +11,8 @@ void forwardPropagation(unsigned char *input,
                         float *output_weights,
                         unsigned char *output,
 						int index);
-void backPropagation(	float *input_weights,
+
+void findErrors(	float *input_weights,
                         float *hiddenLayer,
                         float *output_weights,
                         unsigned char *output,
@@ -20,7 +21,7 @@ void backPropagation(	float *input_weights,
 						float *input_errors,
 						float *output_errors);
 
-void adjusWeights(unsigned char *input,
+void backPropagation(unsigned char *input,
 					float *input_weights,
 					float *hiddenLayer,
 					float *output_weights,
@@ -92,8 +93,8 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 	 * TODO random selection of training points
 	 */
 	unsigned char *output = (unsigned char*)malloc(TOTAL_DATA_BYTE_COUNT);
-	float *input_errors = (float*)malloc(NUM_NEURONS*sizeof(float));
-	float *output_errors = (float*)malloc(NUM_NEURONS*sizeof(float));
+	float *input_errors = (float*)malloc(NUM_NEURONS*NUM_PIXELS*sizeof(float));
+	float *output_errors = (float*)malloc(NUM_NEURONS*NUM_PIXELS*sizeof(float));
 
 	srand((unsigned int)time(NULL));
 	int i = 0;
@@ -101,6 +102,8 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
     int ranged_num = (rand() % (max - min + 1)) + min;
 
 	for(i=0; i<NUM_TRAIN_DATA_POINTS; i++) {
+		//printf("i %i \n");
+		//printf("forwardPropagation \n");
 		forwardPropagation(input,
 							input_layer_weights,
 							hidden_layer_neurons,
@@ -108,6 +111,7 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 							output,
 							i);
 	
+		//printf("findErrors \n");
 		findErrors(input_layer_weights,
 					hidden_layer_neurons,
 					output_layer_weights,
@@ -117,6 +121,7 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 					input_errors,
 					output_errors);
 
+		//printf("backPropagation \n");
 		backPropagation(input,
 					input_layer_weights,
 					hidden_layer_neurons,
@@ -124,7 +129,8 @@ void deviceTrain(unsigned char* input,              // [in] array of inputs of R
 					input_errors,
 					output_errors);
 		
-		if(i%200==ranged_num){
+		if(i%100==ranged_num){
+
 			ranged_num = (rand() % (max - min + 1)) + min;
 
 			double r = absol((double)output[i] - (double)expected[i]) / 255.0;			
@@ -243,16 +249,19 @@ void backPropagation(unsigned char *input,
 
 	int		i,j;
 	int weightIndex;
-
+	
+	//printf("output layer \n");
 	for (j = 0; j < NUM_PIXELS; j ++) {
 		weightIndex = j * NUM_NEURONS;
-		for (i = 0; i < NUM_NEURONS; i ++)
+		for (i = 0; i < NUM_NEURONS; i ++) {
 			output_weights[weightIndex + i] += hiddenLayer[i] * output_errors[j] * LEARNING_RATE;		// dm[i][j] += y[i] * E4[j] * rt;
-
+		}
+	}
+	
 // --- wt change at hidden layer -----------
-
+	//printf("hidden layer \n");
 	for (i = 0; i < NUM_NEURONS; i ++){
-		weightIndex = i * NUM_NEURONS;
+		weightIndex = i * NUM_PIXELS;
 		for (j = 0; j < NUM_PIXELS; j ++) {
 			float in = (float)input[j]/255.0;
 			input_weights[weightIndex+j] += in * input_errors[i] * LEARNING_RATE;			// dm2[i][j] += x[i] * E3[j] * rt;

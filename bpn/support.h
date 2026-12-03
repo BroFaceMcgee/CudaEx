@@ -9,6 +9,13 @@
 #define TOTAL_DATA_BYTE_COUNT 3000
 #define NUM_NEURONS 400
 
+// Matrix Structure declaration
+typedef struct {
+    unsigned int width;
+    unsigned int height;
+    unsigned int pitch;
+    float* elements;
+} Matrix;
 
 typedef struct {
     struct timeval startTime;
@@ -19,7 +26,7 @@ typedef struct {
 extern "C" {
 #endif
 
-void initWeights(float* weights);
+void initWeights(float* weights, int size);
 void generateRGBData(unsigned char *rgb);
 float* createWeights(int weight_size);
 float* readWeightsFile(char* file_name,        // [in] file to read
